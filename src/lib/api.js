@@ -63,3 +63,8 @@ export function locPreview(cycleId) {
 export function locSubmit(cycleId, signature, refPrice) {
   return postJson('/api/loc/submit', { cycleId, signature, refPrice }, '주문을 보내지 못했어요.')
 }
+
+/** 리밸런싱 매도 (메리츠 해외 LOC) — action: 'info' | 'prepare' | 'submit' · 409 면 error.data.preview 에 새 값 */
+export function rebalanceOrder(body) {
+  return postJson('/api/rebalance/order', body, '리밸런싱 주문을 처리하지 못했어요.')
+}

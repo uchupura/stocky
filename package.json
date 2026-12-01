@@ -8,7 +8,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "sync:stocks": "node scripts/sync-stock-master.mjs",
-    "test": "node --test server/"
+    "test": "node --test server/ src/lib/"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.118.0",

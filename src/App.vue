@@ -14,6 +14,7 @@ import DividendsTab from './components/DividendsTab.vue'
 import HomeTab from './components/HomeTab.vue'
 import ReturnsTab from './components/ReturnsTab.vue'
 import AutoTradeTab from './components/AutoTradeTab.vue'
+import RebalanceTab from './components/RebalanceTab.vue'
 import ProfitHistory from './components/ProfitHistory.vue'
 import BaseSheet from './components/BaseSheet.vue'
 import LoginScreen from './components/LoginScreen.vue'
@@ -86,15 +87,15 @@ async function onAssign(accountId) {
 }
 
 // ===== 탭: 홈(기본) / 내 투자 / 입출금 / 배당 — 주소 # 로 새로고침해도 유지 =====
-const TAB_HASH = { invest: '#invest', returns: '#returns', deposits: '#deposits', dividends: '#dividends', auto: '#auto', profits: '#auto-history' }
-const TAB_TITLE = { home: '홈', invest: '내 투자', returns: '수익률', deposits: '입출금', dividends: '배당', auto: '자동매매', profits: '익절 히스토리' }
+const TAB_HASH = { invest: '#invest', returns: '#returns', deposits: '#deposits', dividends: '#dividends', rebalance: '#rebalance', auto: '#auto', profits: '#auto-history' }
+const TAB_TITLE = { home: '홈', invest: '내 투자', returns: '수익률', deposits: '입출금', dividends: '배당', rebalance: '리밸런싱', auto: '자동매매', profits: '익절 히스토리' }
 const tabFromHash = () => Object.keys(TAB_HASH).find((t) => TAB_HASH[t] === location.hash) || 'home'
 const tab = ref(tabFromHash())
 // 모바일 탭이 넘치면 옆으로 넘기므로, 고른 탭이 보이게 스크롤
 watch(tab, () => nextTick(() => document.querySelector('.page-tabs .on')?.scrollIntoView({ inline: 'nearest', block: 'nearest' })))
 function setTab(t) {
   // 다른 탭에서 계좌·입출금을 바꿨을 수 있으니 내 투자·수익률로 올 때 조용히 다시 불러옴
-  if (t !== tab.value && (t === 'invest' || t === 'returns') && summary.value) load({ silent: true })
+  if (t !== tab.value && (t === 'invest' || t === 'returns' || t === 'rebalance') && summary.value) load({ silent: true })
   tab.value = t
   history.replaceState(null, '', location.pathname + location.search + (TAB_HASH[t] || ''))
   window.scrollTo({ top: 0 })
@@ -322,7 +323,7 @@ watch(
     <!-- 탭 (모바일 — 데스크톱은 상단 메뉴) -->
     <div class="page-tabs m-only" role="tablist" aria-label="화면 선택">
       <button
-        v-for="t in ['home', 'invest', 'returns', 'deposits', 'dividends', 'auto']"
+        v-for="t in ['home', 'invest', 'returns', 'deposits', 'dividends', 'rebalance', 'auto']"
         :key="t"
         type="button"
         role="tab"
@@ -349,6 +350,17 @@ watch(
 
     <!-- ===== 익절 히스토리 (자동매매 하위 페이지) ===== -->
     <ProfitHistory v-else-if="tab === 'profits'" :portfolio-id="summary?.portfolio_id ?? null" @navigate="setTab" />
+
+    <!-- ===== 리밸런싱 탭 (계산만) ===== -->
+    <template v-else-if="tab === 'rebalance'">
+      <section v-if="loading" class="card" aria-busy="true"><span class="skeleton" style="width: 40%; height: 30px" /></section>
+      <section v-else-if="error" class="card state" role="alert">
+        <strong>포트폴리오를 불러오지 못했어요</strong>
+        {{ error }}
+        <div><button class="retry" @click="load()">다시 시도</button></div>
+      </section>
+      <RebalanceTab v-else :portfolio-id="summary?.portfolio_id ?? null" :holdings="holdings" :accounts="accounts" :price-at="fxUpdatedAt" :refreshing="refreshing || reloading" @toast="toast" @refresh="reloadAll" />
+    </template>
 
     <!-- ===== 수익률 탭 ===== -->
     <template v-else-if="tab === 'returns'">
