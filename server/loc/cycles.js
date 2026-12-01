@@ -35,6 +35,7 @@ export const settingsOf = (c) => ({
   lowOnly: !!c.low_only, // 020 (적용 전이면 칸이 없어서 false)
   sellLots: c.sell_lots == null ? 1 : Number(c.sell_lots), // 021 (적용 전이면 1)
   buyPaused: !!c.buy_paused, // 022 (적용 전이면 false)
+  sellPaused: !!c.sell_paused, // 023 (적용 전이면 false)
   exclude: (c.exclude_order_nos || []).join(','),
 })
 

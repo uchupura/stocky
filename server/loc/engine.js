@@ -26,6 +26,7 @@ export const DEFAULTS = {
   maxSteps: 10,       // 주문 하나당 계단 최대 건수
   lowOnly: false,     // true: ① 평단 매수 멈춤, ② 신저가 매수만 (020)
   buyPaused: false,   // true: 매수 중지 — 매수 주문 없음, 매도만 (022)
+  sellPaused: false,  // true: 매도 멈춤 — 매도 주문 없음, 매수만 (023)
 }
 
 const cents = (v) => Math.round(v * 100) / 100
@@ -66,12 +67,12 @@ export const filledQty = (steps, close) => steps.filter((s) => close <= s.price)
  * @param {number|null} s.low     신저가 (사이클 종가 최저), 없으면 null
  * @param {number} s.prevClose    전일 종가
  * @param {number|null} s.current 주문 직전 현재가 (상한 계산용, 없으면 상한 없음)
- * @returns {{ sell: {price,qty}|null, buys: {tag,amount,limit,steps}[], exhausted: boolean }}
+ * @returns {{ sell: {price,qty}|null, buys: {tag,amount,limit,steps}[], exhausted: boolean, paused: boolean, sellPaused: boolean }}
  */
 export function planDay(s, opts = {}) {
   const o = { ...DEFAULTS, ...opts }
   const cap = s.current > 0 ? cents(s.current * (1 + o.capPct / 100)) : Infinity
-  const sell = s.holdQty > 0 && s.avg > 0 ? { price: ceilCents(s.avg * (1 + o.sellPct / 100)), qty: s.holdQty } : null
+  const sell = !o.sellPaused && s.holdQty > 0 && s.avg > 0 ? { price: ceilCents(s.avg * (1 + o.sellPct / 100)), qty: s.holdQty } : null
 
   const wants = s.holdQty > 0
     ? [
@@ -92,7 +93,7 @@ export function planDay(s, opts = {}) {
     room = floorCents(room - amount)
     buys.push({ tag: w.tag, amount, limit: w.limit, steps })
   }
-  return { sell, sells: sell ? [sell] : [], buys, exhausted: !o.buyPaused && buys.length === 0, paused: !!o.buyPaused }
+  return { sell, sells: sell ? [sell] : [], buys, exhausted: !o.buyPaused && buys.length === 0, paused: !!o.buyPaused, sellPaused: !!o.sellPaused }
 }
 
 /**
@@ -109,7 +110,7 @@ export function planLoopDay(s, opts = {}) {
   const low = sorted.length ? sorted[0].price : null
   const p = planDay({ ...s, low }, o)
   const n = Math.min(3, Math.max(1, Math.floor(Number(o.sellLots) || 1)))
-  const sells = sorted.slice(0, n).map((lot) => ({ price: ceilCents(lot.price * (1 + o.lotSellPct / 100)), qty: lot.qty, lot }))
+  const sells = o.sellPaused ? [] : sorted.slice(0, n).map((lot) => ({ price: ceilCents(lot.price * (1 + o.lotSellPct / 100)), qty: lot.qty, lot }))
   return { ...p, sell: sells[0] || null, sells, low }
 }
 

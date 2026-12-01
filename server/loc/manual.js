@@ -65,6 +65,7 @@ export function normalize(s = {}) {
     lowOnly: !!s.lowOnly,
     sellLots: Math.min(3, Math.max(1, Math.floor(Number(s.sellLots) || 1))),
     buyPaused: !!s.buyPaused,
+    sellPaused: !!s.sellPaused,
     exclude: [...new Set(String(s.exclude || '').split(/[\s,]+/).map((x) => x.trim()).filter(Boolean))],
   }
   const err = []
@@ -142,8 +143,8 @@ export async function buildPlan(settings, { refPrice = null } = {}) {
       })()
     : null
   const plan = ended ? { sell: null, buys: [], exhausted: false }
-    : loop ? planLoopDay({ ...state, lots: lotInfo.lots }, { lotSellPct: s.lotSellPct, lowOnly: s.lowOnly, sellLots: s.sellLots, buyPaused: s.buyPaused })
-    : planDay(state, { sellPct: s.sellPct, lowOnly: s.lowOnly, buyPaused: s.buyPaused })
+    : loop ? planLoopDay({ ...state, lots: lotInfo.lots }, { lotSellPct: s.lotSellPct, lowOnly: s.lowOnly, sellLots: s.sellLots, buyPaused: s.buyPaused, sellPaused: s.sellPaused })
+    : planDay(state, { sellPct: s.sellPct, lowOnly: s.lowOnly, buyPaused: s.buyPaused, sellPaused: s.sellPaused })
 
   // 종가별 예상 (주요 가격 지점) — B: 팔리면 사이클 끝(매수 없음) / 합친: 묶음 매도와 매수가 같은 날 함께 체결될 수 있음
   const settle = (c) => {
@@ -213,10 +214,10 @@ export async function buildPlan(settings, { refPrice = null } = {}) {
     low, lowDate, closesUsed: closes.length, closedTo,
     excludedFills: allFills.filter((f) => excluded.has(f.no)),
     plan, preview, live, signature, netQty, warnings, history, lastDate, lastOrders, ended,
-    strategy: s.strategy, lowOnly: s.lowOnly, sellLots: s.sellLots, buyPaused: s.buyPaused,
+    strategy: s.strategy, lowOnly: s.lowOnly, sellLots: s.sellLots, buyPaused: s.buyPaused, sellPaused: s.sellPaused,
     loop: loop ? {
       lotSellPct: s.lotSellPct, withdrawPct: s.withdrawPct,
-      lots: lotInfo.lots.map((l) => ({ ...l, sellPrice: Math.ceil(l.price * (1 + s.lotSellPct / 100) * 100 - 1e-9) / 100, next: plan.sell?.lot?.date === l.date, selling: (plan.sells || []).some((x) => x.lot.date === l.date) })),
+      lots: lotInfo.lots.map((l) => ({ ...l, sellPrice: Math.ceil(l.price * (1 + s.lotSellPct / 100) * 100 - 1e-9) / 100, next: (plan.sell?.lot?.date ?? minLot?.date) === l.date, selling: (plan.sells || []).some((x) => x.lot.date === l.date) })),
       sold: lotInfo.sold, realized: lotInfo.realized, withdrawn: lotInfo.withdrawn, withdrawals: lotInfo.withdrawals, sales: lotInfo.sales,
       brokerRealized: round2(lotInfo.sales.reduce((t, x) => t + x.brokerPnl, 0)), calcAvg: lotInfo.avg,
     } : null,

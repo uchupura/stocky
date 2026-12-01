@@ -199,3 +199,15 @@ test('매수 중지(buyPaused): 매수 주문 없음 · 묶음 매도는 그대�
   assert.deepEqual(planLoopDay({ dailyAmount: 500, remaining: 500, holdQty: 0, avg: null, lots: [], prevClose: 50, current: null }, { buyPaused: true }).buys, [])
   assert.equal(planLoopDay({ dailyAmount: 2383.97, remaining: 30000, holdQty: 24, avg: 89, lots, prevClose: 50, current: 50 }).buys.length, 2) // 끄면 원래대로
 })
+
+test('매도 멈춤(sellPaused): 매도 주문 없음 · 매수는 그대로 · 둘 다 켜면 주문 없음', () => {
+  const lots = [{ date: '20261116', qty: 24, price: 48.76 }, { date: '20261113', qty: 20, price: 58.32 }]
+  const s = { dailyAmount: 2383.97, remaining: 30000, holdQty: 44, avg: 60, lots, prevClose: 50, current: 50 }
+  const p = planLoopDay(s, { sellPaused: true, sellLots: 3 })
+  assert.equal(p.sell, null); assert.deepEqual(p.sells, []); assert.equal(p.sellPaused, true)
+  assert.deepEqual(p.buys.map((b) => b.tag), ['avg', 'low']); assert.equal(p.low, 48.76) // 신저가는 그대로
+  const both = planLoopDay(s, { sellPaused: true, buyPaused: true })
+  assert.deepEqual([both.sells, both.buys], [[], []])
+  assert.equal(planDay({ ...s, low: 48.76 }, { sellPaused: true }).sell, null) // B 방식 전량 매도도 멈춤
+  assert.equal(planLoopDay(s, { sellLots: 2 }).sells.length, 2) // 끄면 원래대로
+})
