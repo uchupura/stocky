@@ -44,7 +44,8 @@ const rows = computed(() =>
 const sells = computed(() => rows.value.filter((x) => x.r.status === 'sell'))
 const totalOf = (cur, f) => sells.value.filter((x) => x.currency === cur).reduce((t, x) => t + f(x.r), 0)
 const totals = computed(() => ['USD', 'KRW'].map((cur) => ({ cur, proceeds: totalOf(cur, (r) => r.proceeds), realized: totalOf(cur, (r) => r.realized), n: sells.value.filter((x) => x.currency === cur).length })).filter((t) => t.n))
-const canOrder = (x) => x.r.status === 'sell' && ['USD', 'KRW'].includes(x.currency) && info.value.meritzAccountId != null && x.accountId === info.value.meritzAccountId
+// 메리츠 연결 계좌에 보유 중인 종목 → 매도 대상이 아니어도 [주문] (서버가 증권사 값으로 다시 계산해 확인 창에서 판단)
+const isMeritz = (x) => !!x.h && ['USD', 'KRW'].includes(x.currency) && info.value.meritzAccountId != null && x.accountId === info.value.meritzAccountId
 
 // ===== 기준 금액 수정 (칸을 벗어나거나 Enter → 저장) =====
 const drafts = ref({})
@@ -202,7 +203,7 @@ async function sendOrder() {
           <div v-if="x.r.status === 'sell'" class="rb-result">
             <div class="rb-order-row">
               <p class="rb-order">매도 <b>{{ x.r.sellQty.toLocaleString('ko-KR') }}주</b> · 참고 가격 <b>{{ money(x.currency, x.r.price) }}</b> 이상</p>
-              <button v-if="canOrder(x)" type="button" class="chip-btn rb-order-btn" @click="openOrder(x)">주문</button>
+              <button v-if="isMeritz(x)" type="button" class="chip-btn rb-order-btn" @click="openOrder(x)">주문</button>
             </div>
             <dl class="rb-facts">
               <div><dt>넘는 금액</dt><dd>{{ money(x.currency, x.r.excess) }}</dd></div>
@@ -210,10 +211,13 @@ async function sendOrder() {
               <div><dt>판 뒤 평가</dt><dd>{{ money(x.currency, x.r.after) }}</dd></div>
               <div><dt>예상 실현 수익</dt><dd class="up">+{{ money(x.currency, x.r.realized) }}</dd></div>
             </dl>
-            <p v-if="!canOrder(x)" class="rb-skip">메리츠 연결 계좌가 아니라 계산만 해요 — 증권사 앱에서 직접 주문해 주세요.</p>
+            <p v-if="!isMeritz(x)" class="rb-skip">메리츠 연결 계좌가 아니라 계산만 해요 — 증권사 앱에서 직접 주문해 주세요.</p>
           </div>
           <p v-else-if="x.r.status === 'not-held'" class="rb-skip">지금 보유 없음 · 다시 사면 이 기준으로 계산해요</p>
-          <p v-else class="rb-skip">매도 없음 · {{ REASON[x.r.status] }}<template v-if="x.r.status === 'under'"> (기준까지 {{ money(x.currency, x.r.target - x.r.value) }})</template></p>
+          <div v-else class="rb-order-row rb-none-row">
+            <p class="rb-skip">매도 없음 · {{ REASON[x.r.status] }}<template v-if="x.r.status === 'under'"> (기준까지 {{ money(x.currency, x.r.target - x.r.value) }})</template></p>
+            <button v-if="isMeritz(x)" type="button" class="chip-btn" @click="openOrder(x)">주문</button>
+          </div>
         </li>
       </ul>
     </section>

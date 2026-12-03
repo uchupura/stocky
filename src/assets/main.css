@@ -1034,6 +1034,10 @@ div.ret-row:hover { background: none; }
 .rb-del { flex: none; }
 .rb-order-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .rb-order-btn { flex: none; background: var(--up); color: #fff; }
+/* 매도 없음 줄 + [주문] (메리츠 종목) */
+.rb-none-row { margin-top: 10px; }
+.rb-none-row .rb-skip { margin-top: 0; }
+.rb-none-row .chip-btn { flex: none; }
 .rb-sub { display: block; font-size: 12px; font-weight: 400; color: var(--sub); }
 .rb-confirm { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; }
 .rb-done { color: var(--text); }
