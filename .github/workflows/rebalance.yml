@@ -1,5 +1,7 @@
 # 리밸런싱 자동 매도 트리거 — Vercel 무료 Cron 1개는 LOC(/api/cron/loc)가 쓰고 있어서 GitHub Actions 로 호출
-#   평일 14:00 KST(05:00 UTC) 국내 — GitHub 예약 실행은 몇십 분 늦을 수 있어 장 마감(15:30) 전 여유를 둠
+#   평일 장중 30분마다 국내 — 09:00 ~ 14:30 KST (00:00 ~ 05:30 UTC), 하루 12번
+#     GitHub 예약 실행은 몇십 분 늦을 수 있어 15:00 이후는 넣지 않음 (늦게 돌아 장이 끝났으면 서버가 건너뜀)
+#     걸린 매도 주문이 있으면 서버가 다시 보내지 않음 → 여러 번 돌아도 중복 주문 없음
 #   미국(LOC)은 LOC 자동매매 사이클과 겹칠 수 있어 예약하지 않음 → 필요하면 Actions 탭에서 손으로 실행
 #   공개 저장소라 실행 기록이 누구에게나 보임 → 응답(종목·수량·가격)은 출력하지 않고 결과 개수만 (자세한 내용은 앱 알림)
 #   필요한 GitHub Secrets: STOCKY_URL (예: https://xxx.vercel.app, 끝에 / 없이) · CRON_SECRET (Vercel 과 같은 값)
@@ -8,7 +10,7 @@ name: rebalance
 
 on:
   schedule:
-    - cron: '0 5 * * 1-5'
+    - cron: '*/30 0-5 * * 1-5'
   workflow_dispatch:
     inputs:
       market:

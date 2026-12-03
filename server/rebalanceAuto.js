@@ -4,7 +4,8 @@
 //   [주문] → [확정] 과 같은 경로: prepareOrder 로 증권사 값 다시 계산 → 매도 대상이면 submitOrder
 //   안전장치는 버튼과 같음 (걸린 매도 주문 있으면 안 보냄 · 판 뒤 평가 ≥ 기준 · 국내는 장 시간만)
 //   실제 전송은 LOC_ORDER_ENABLED=1 과 REBALANCE_AUTO_ENABLED=1 이 둘 다 있을 때만 — 아니면 보낼 목록만 계산해 알림
-//   결과는 알림(025 'rebalance') 1개 — 같은 날·같은 시장은 1개
+//   장중 30분마다 호출됨 → 걸린 매도가 있으면 건너뜀(중복 주문 없음) · 장 시간 밖(늦게 실행)은 조용히 건너뜀
+//   알림(025 'rebalance'): 새 주문은 주문 번호마다, 시험 모드·거부·오류는 같은 내용이면 하루 1개
 // =====================================================================
 import { adminDb } from './kis.js'
 import { kstToday } from './fx.js'
@@ -53,6 +54,7 @@ export async function runRebalanceAuto(market) {
       if (p.status !== 'sell' || !(p.sellQty > 0)) { items.push({ ...base, result: 'none', reason: p.status }); continue }
       if (p.openSells.length) { items.push({ ...base, result: 'open', reason: `걸린 매도 #${p.openSells.map((o) => o.no).join(', #')}` }); continue }
       if (!send) { items.push({ ...base, result: 'dry', qty: p.sellQty, price: p.price }); continue }
+      if (p.marketOpen === false) { items.push({ ...base, result: 'closed' }); continue } // GitHub 예약이 늦게 돌아 장이 끝난 경우
       const r = await submitOrder(acct.ownerId, { stockId: t.stock_id, qty: p.sellQty, price: p.price })
       items.push({ ...base, result: r.ok ? 'sent' : 'rejected', qty: p.sellQty, price: p.price, no: r.no, message: r.message })
     } catch (e) {
@@ -65,9 +67,11 @@ export async function runRebalanceAuto(market) {
     if (x.result === 'dry') return `${x.name} 매도 ${x.qty}주 @ ${money(currency, x.price)} (시험 — 안 보냄)`
     if (x.result === 'rejected') return `${x.name} 증권사 거부: ${x.message}`
     if (x.result === 'error') return `${x.name} 오류: ${x.message}`
-    if (x.result === 'open') return `${x.name} 안 보냄 (${x.reason})`
-    return null // 매도 대상 아님 → 알림에 안 씀
+    return null // 매도 대상 아님 · 걸린 매도 있음 · 장 시간 밖 → 알림에 안 씀 (30분마다 쌓이지 않게)
   }).filter(Boolean)
+  // 같은 날 같은 내용이면 알림 1개 — 새 주문은 주문 번호가 달라 새 알림
+  const signature = items.filter((x) => ['sent', 'dry', 'rejected', 'error'].includes(x.result))
+    .map((x) => `${x.symbol}:${x.result}${x.result === 'sent' ? `:${x.no}` : ''}`).sort().join(',')
   // 보낼 것·문제가 있을 때만 알림 (매일 '없음' 알림은 안 만듦)
   if (lines.length) {
     const label = market === 'KR' ? '국내' : '미국'
@@ -77,7 +81,7 @@ export async function runRebalanceAuto(market) {
         title: `리밸런싱 자동 매도 · ${label}${send ? '' : ' (시험 모드)'}`,
         body: lines.join('\n'),
         data: { market, send, items },
-        dedupKey: `rebalance:${market}:${kstToday()}`,
+        dedupKey: `rebalance:${market}:${kstToday()}:${signature}`,
       })
     } catch (e) {
       console.error('[rebalance-auto] 알림 저장 실패 (025 실행했는지 확인)', e.message)
