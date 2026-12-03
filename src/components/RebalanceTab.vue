@@ -7,7 +7,7 @@ import { rebalanceOrder } from '../lib/api'
 import { fmt, usdText, qtyText, timeText } from '../utils/format'
 
 // 리밸런싱 탭: 종목을 검색해 등록(계좌별 기준 평가 금액) → 수익률 + 이고 기준을 넘으면 넘는 만큼 매도 수량 계산
-//   메리츠 연결 계좌의 해외 주식은 [주문] (LOC 매도 @ 현재가, 서버가 다시 계산) · 나머지는 계산만
+//   메리츠 연결 계좌는 [주문] → 서버가 다시 계산해 확인 창 → [확정] 을 눌러야 전송 (해외 = LOC 매도, 국내 = 장중 지정가 매도 @ 현재가) · 나머지는 계산만
 const props = defineProps({
   portfolioId: { type: Number, default: null },
   holdings: { type: Array, default: () => [] },  // holding_values (계좌별 한 줄)
@@ -44,7 +44,7 @@ const rows = computed(() =>
 const sells = computed(() => rows.value.filter((x) => x.r.status === 'sell'))
 const totalOf = (cur, f) => sells.value.filter((x) => x.currency === cur).reduce((t, x) => t + f(x.r), 0)
 const totals = computed(() => ['USD', 'KRW'].map((cur) => ({ cur, proceeds: totalOf(cur, (r) => r.proceeds), realized: totalOf(cur, (r) => r.realized), n: sells.value.filter((x) => x.currency === cur).length })).filter((t) => t.n))
-const canOrder = (x) => x.r.status === 'sell' && x.currency === 'USD' && info.value.meritzAccountId != null && x.accountId === info.value.meritzAccountId
+const canOrder = (x) => x.r.status === 'sell' && ['USD', 'KRW'].includes(x.currency) && info.value.meritzAccountId != null && x.accountId === info.value.meritzAccountId
 
 // ===== 기준 금액 수정 (칸을 벗어나거나 Enter → 저장) =====
 const drafts = ref({})
@@ -119,7 +119,10 @@ async function openOrder(x) {
     op.value = await rebalanceOrder({ action: 'prepare', stockId: x.stockId, refPrice: x.r.price })
   } catch (e) { orderError.value = e.message } finally { orderBusy.value = false }
 }
-const orderBlocked = computed(() => !op.value || op.value.status !== 'sell' || !(op.value.sellQty > 0) || op.value.openSells?.length > 0 || !!orderResult.value)
+// 국내는 실제 주문 모드에서 장 시간(평일 09:00~15:30) 밖이면 막음 (시험 모드는 계산 확인용으로 허용)
+const marketClosed = computed(() => !!op.value?.orderEnabled && op.value?.marketOpen === false)
+const orderBlocked = computed(() => !op.value || op.value.status !== 'sell' || !(op.value.sellQty > 0) || op.value.openSells?.length > 0 || marketClosed.value || !!orderResult.value)
+const typeText = (o) => (o?.currency === 'KRW' ? '지정가 매도' : 'LOC 매도')
 async function sendOrder() {
   if (orderBlocked.value || orderBusy.value) return
   orderBusy.value = true
@@ -128,7 +131,7 @@ async function sendOrder() {
     const r = await rebalanceOrder({ action: 'submit', stockId: op.value.stockId, qty: op.value.sellQty, price: op.value.price })
     orderResult.value = r
     if (r.dryRun) emit('toast', '시험 모드라 주문은 나가지 않았어요')
-    else if (r.ok) emit('toast', `${op.value.symbol} LOC 매도 ${op.value.sellQty}주 주문을 넣었어요 (#${r.no})`)
+    else if (r.ok) emit('toast', `${op.value.name} ${typeText(op.value)} ${op.value.sellQty}주 주문을 넣었어요 (#${r.no})`)
     else orderError.value = `증권사가 주문을 받지 않았어요: ${r.message || '이유 없음'}`
   } catch (e) {
     orderError.value = e.message
@@ -141,7 +144,7 @@ async function sendOrder() {
   <div class="refresh-bar">
     <p class="refresh-info" aria-live="polite">
       <template v-if="refreshing">현재가·환율 갱신 중…</template>
-      <template v-else>현재가 {{ priceAt ? `${timeText(priceAt)} 기준` : '저장된 값 기준' }} · 메리츠 해외 주식만 [주문]</template>
+      <template v-else>현재가 {{ priceAt ? `${timeText(priceAt)} 기준` : '저장된 값 기준' }} · 메리츠 계좌만 [주문]</template>
     </p>
     <button type="button" class="refresh-btn" :class="{ spinning: refreshing }" :disabled="refreshing" @click="emit('refresh')">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36" /><path d="M21 3v6h-6" /></svg>
@@ -207,7 +210,7 @@ async function sendOrder() {
               <div><dt>판 뒤 평가</dt><dd>{{ money(x.currency, x.r.after) }}</dd></div>
               <div><dt>예상 실현 수익</dt><dd class="up">+{{ money(x.currency, x.r.realized) }}</dd></div>
             </dl>
-            <p v-if="!canOrder(x)" class="rb-skip">{{ x.currency === 'USD' ? '메리츠 연결 계좌가 아니라 계산만 해요 — 증권사 앱에서 직접 주문해 주세요.' : '국내 주식은 계산만 해요 — 증권사 앱에서 직접 주문해 주세요.' }}</p>
+            <p v-if="!canOrder(x)" class="rb-skip">메리츠 연결 계좌가 아니라 계산만 해요 — 증권사 앱에서 직접 주문해 주세요.</p>
           </div>
           <p v-else-if="x.r.status === 'not-held'" class="rb-skip">지금 보유 없음 · 다시 사면 이 기준으로 계산해요</p>
           <p v-else class="rb-skip">매도 없음 · {{ REASON[x.r.status] }}<template v-if="x.r.status === 'under'"> (기준까지 {{ money(x.currency, x.r.target - x.r.value) }})</template></p>
@@ -251,31 +254,32 @@ async function sendOrder() {
       <p v-if="orderBusy && !op" class="sheet-note">증권사 잔고·현재가로 다시 계산하는 중…</p>
       <template v-if="op">
         <p class="sheet-note">
-          <b>{{ op.name }}</b> {{ op.symbol }} · 메리츠 · LOC 매도 (종가가 주문 가격 이상일 때만 체결)<br>
-          {{ op.orderEnabled ? '실제로 주문이 나가요. 보낸 뒤에는 증권사 앱에서만 취소할 수 있어요.' : '시험 모드예요 — 주문은 나가지 않아요.' }}
+          <b>{{ op.name }}</b> {{ op.symbol }} · 메리츠 · {{ op.currency === 'KRW' ? '지정가 매도 (KRX · 이 가격 이상에만 체결, 남은 수량은 장 마감까지 걸려 있음)' : 'LOC 매도 (종가가 주문 가격 이상일 때만 체결)' }}<br>
+          아직 주문 전이에요 — 아래 값을 확인하고 <b>[확정]</b> 을 눌러야 {{ op.orderEnabled ? '실제로 주문이 나가요. 보낸 뒤에는 증권사 앱에서만 취소할 수 있어요.' : '시험해 봐요 (시험 모드라 주문은 나가지 않아요).' }}
         </p>
         <dl v-if="op.status === 'sell' && op.sellQty > 0" class="rb-facts rb-confirm">
           <div><dt>매도 수량</dt><dd class="up">{{ op.sellQty }}주</dd></div>
-          <div><dt>LOC 가격</dt><dd>{{ usdText(op.price) }}</dd></div>
-          <div><dt>매도 금액</dt><dd>{{ usdText(op.proceeds) }}</dd></div>
-          <div><dt>판 뒤 평가</dt><dd>{{ usdText(op.after) }} <span class="rb-sub">≥ 기준 {{ usdText(op.target) }}</span></dd></div>
+          <div><dt>{{ op.currency === 'KRW' ? '지정가' : 'LOC 가격' }}</dt><dd>{{ money(op.currency, op.price) }}</dd></div>
+          <div><dt>매도 금액</dt><dd>{{ money(op.currency, op.proceeds) }}</dd></div>
+          <div><dt>판 뒤 평가</dt><dd>{{ money(op.currency, op.after) }} <span class="rb-sub">≥ 기준 {{ money(op.currency, op.target) }}</span></dd></div>
           <div><dt>증권사 보유</dt><dd>{{ qtyText(op.qty) }}</dd></div>
-          <div><dt>평단</dt><dd>{{ usdText(op.avg) }}</dd></div>
-          <div><dt>현재가</dt><dd>{{ usdText(op.livePrice) }}</dd></div>
-          <div><dt>예상 실현 수익</dt><dd class="up">+{{ usdText(op.realized) }}</dd></div>
+          <div><dt>평단</dt><dd>{{ money(op.currency, op.avg) }}</dd></div>
+          <div><dt>현재가</dt><dd>{{ money(op.currency, op.livePrice) }}</dd></div>
+          <div><dt>예상 실현 수익</dt><dd class="up">+{{ money(op.currency, op.realized) }}</dd></div>
         </dl>
         <p v-else class="form-error" role="alert">증권사 값으로 다시 계산하니 지금은 매도 대상이 아니에요 · {{ REASON[op.status] || op.status }}</p>
-        <p v-if="op.openSells?.length" class="form-error" role="alert">이미 걸린 {{ op.symbol }} 매도 주문이 있어 보내지 않아요: {{ op.openSells.map((o) => `#${o.no} ${o.open}주 @ ${usdText(o.price)}`).join(' · ') }}</p>
+        <p v-if="op.openSells?.length" class="form-error" role="alert">이미 걸린 {{ op.symbol }} 매도 주문이 있어 보내지 않아요: {{ op.openSells.map((o) => `#${o.no} ${o.open}주 @ ${money(op.currency, o.price)}`).join(' · ') }}</p>
+        <p v-if="marketClosed" class="form-error" role="alert">국내 주식은 장 시간(평일 09:00~15:30)에만 주문할 수 있어요.</p>
       </template>
       <p v-if="orderError" class="form-error" role="alert">{{ orderError }}</p>
       <p v-if="orderResult" class="sheet-note rb-done" role="status">
-        <template v-if="orderResult.dryRun">시험 모드 — 보냈다면: LOC 매도 {{ orderResult.order.qty }}주 @ {{ usdText(orderResult.order.price) }}</template>
-        <template v-else-if="orderResult.ok">주문 접수 #{{ orderResult.no }} — LOC 매도 {{ orderResult.order.qty }}주 @ {{ usdText(orderResult.order.price) }} · 체결은 장 마감 뒤 증권사 앱에서 확인해 주세요</template>
+        <template v-if="orderResult.dryRun">시험 모드 — 보냈다면: {{ typeText(op) }} {{ orderResult.order.qty }}주 @ {{ money(op.currency, orderResult.order.price) }}</template>
+        <template v-else-if="orderResult.ok">주문 접수 #{{ orderResult.no }} — {{ typeText(op) }} {{ orderResult.order.qty }}주 @ {{ money(op.currency, orderResult.order.price) }} · 체결은 증권사 앱에서 확인해 주세요</template>
       </p>
       <div class="btn-row">
         <button type="button" class="secondary-btn" @click="orderOpen = false">{{ orderResult ? '닫기' : '취소' }}</button>
         <button v-if="!orderResult" type="button" :class="op?.orderEnabled ? 'danger-btn' : 'primary-btn'" :disabled="orderBlocked || orderBusy" style="margin-top:0" @click="sendOrder">
-          {{ orderBusy ? '처리 중…' : op?.orderEnabled ? '실제 주문 보내기' : '시험해 보기' }}
+          {{ orderBusy ? '처리 중…' : op?.orderEnabled ? '확정 — 실제 주문' : '확정 (시험)' }}
         </button>
       </div>
     </div>

@@ -242,3 +242,55 @@ export async function account() {
   const usdRow = cur.data.find((c) => c.crcd === 'USD')
   return { kr, us, krw: Number(dep.tfam), usd: usdRow ? Number(usdRow.estm_frcr_amt) : 0 }
 }
+
+// ===== 국내 주식 (리밸런싱 매도) — 종목 코드는 6자리 ('005930'), 증권사에는 'A' 를 붙여 보냄 =====
+const kstYmd = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()).replaceAll('-', '')
+
+/**
+ * 국내 잔고에서 종목 하나 (없으면 null) — { qty, avg, sellable }
+ *   qty·avg = 주식일반 + 신용 합친 값 (화면·계산과 같게), sellable = 주식일반 줄 수량 (신용 잔고는 일반 매도로 못 팖)
+ *   잔고 API 에 매도 가능 수량 칸이 없음 → 걸린 매도 주문은 krOpenSells 로 따로 확인
+ */
+export async function krHolding(code) {
+  const rows = (await allPages('/accounts/v1/me/holdings', {}, '국내 잔고'))
+    .filter((h) => h.pros_trgt_cls_code === '1' && h.iscd === `A${code}` && Number(h.rmnd_qty) > 0)
+  if (!rows.length) return null
+  const [m] = mergeRows(rows.map((h) => ({ symbol: code, qty: Number(h.rmnd_qty), avg: Number(h.byng_unpr) })))
+  const sellable = rows.filter((h) => h.mksc_cls_name === '주식일반').reduce((s, h) => s + Number(h.rmnd_qty), 0)
+  return { qty: m.qty, avg: m.avg, sellable: Math.floor(sellable) }
+}
+
+/** 국내 현재가 (KRX) — { price, tick, halted } · 없는 코드도 '0000' 으로 와서 단축코드·가격으로 확인 */
+export async function krQuote(code) {
+  const r = await request('GET', '/market/v1/prices', { mrkt_div_code: 'J', iscd: code })
+  const q = r.data || {}
+  if (!q.shrn_iscd || !(Number(q.stck_prpr) > 0)) throw new MeritzError(`${code} 현재가를 불러오지 못했어요: ${r.body.rsp_msg || r.status}`)
+  return { price: Number(q.stck_prpr), tick: Number(q.aspr_unit) || 1, halted: q.tmpr_susp_yn === 'Y', name: q.kor_isnm || code }
+}
+
+/** 오늘 걸려 있는 국내 매도 주문 (미체결 수량 있는 것, 거부 제외) — [{ no, qty, price, open }] */
+export async function krOpenSells(code) {
+  const rows = await allPages('/trading/v1/orders/history',
+    { oder_date: kstYmd(), deal_cls_code: '1', cntg_cls_code: '2', iscd: `A${code}` }, '국내 주문 내역')
+  return rows
+    .filter((o) => o.iscd === `A${code}` && Number(o.ncnt_qty) > 0 && o.oder_pros_stat_cls_code !== '3')
+    .map((o) => ({ no: String(o.oder_no), qty: Number(o.odqt), price: Number(o.oder_unpr), open: Number(o.ncnt_qty) }))
+}
+
+/** 국내 지정가 매도 1건 (KRX, 일반 조건) → { ok, no, message } — 경고·보류(warn_cls_code≠0)는 재전송하지 않고 실패로 */
+export async function placeKrLimitSell({ code, qty, price }) {
+  const r = await request('POST', '/trading/v1/orders/sell', {
+    iscd: `A${code}`, oder_unpr: Math.round(price), odqt: qty,
+    oder_cls_code: '01', oder_cond_cls_code: '0', // 지정가 · 일반
+    orgl_oder_no: 0, whol_rctf_cncl_yn: 'N', warn_cnfr_yn: 'N', exch_kind_code: '01', // KRX
+  })
+  const o = r.data || {}
+  const warn = o.warn_cls_code != null && o.warn_cls_code !== '0'
+  const ok = r.body.rsp_cd === '0001' && o.oder_no != null && !warn
+  return {
+    ok,
+    no: o.oder_no != null ? String(o.oder_no) : null,
+    message: [r.body.rsp_msg, r.body.rsp_sub_msg, warn ? `경고 ${o.warn_cls_code}: ${o.warn_msg}` : ''].filter(Boolean).join(' · '),
+    raw: { status: r.status, rsp_cd: r.body.rsp_cd },
+  }
+}

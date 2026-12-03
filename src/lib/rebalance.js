@@ -54,3 +54,20 @@ export function rebalanceRow(h, target) {
     realized: sellQty * (price - avg),
   }
 }
+
+// ===== 국내 주식 주문 (메리츠 장중 지정가) =====
+
+/** 지정가를 호가 단위로 올림 (매도는 올려야 판 뒤 평가 ≥ 기준 유지) — unit: 현재가 조회의 aspr_unit */
+export function ceilToTick(price, unit) {
+  const p = Number(price)
+  const u = Number(unit) > 0 ? Number(unit) : 1
+  return Math.ceil(p / u - 1e-9) * u
+}
+
+/** 국내 정규장 (평일 09:00~15:30 KST, 15:20~ 는 종가 동시호가) — 휴장일은 모름 (증권사가 거부) */
+export function krMarketOpen(now = new Date()) {
+  const k = new Date(now.getTime() + 9 * 3600 * 1000) // KST 를 UTC 칸으로
+  const day = k.getUTCDay()
+  const min = k.getUTCHours() * 60 + k.getUTCMinutes()
+  return day >= 1 && day <= 5 && min >= 9 * 60 && min < 15 * 60 + 30
+}

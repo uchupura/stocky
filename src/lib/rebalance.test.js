@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { rebalanceRow } from './rebalance.js'
+import { rebalanceRow, ceilToTick, krMarketOpen } from './rebalance.js'
 
 test('넘는 만큼 정수 주 매도 · 매도 뒤에도 기준 이상', () => {
   // 600주 × $50 = $30,000, 기준 $25,000 → (5,000 ÷ 50) = 100주
@@ -36,4 +36,20 @@ test('소수점 보유 — 정수 주만 팔고, DB 문자열 숫자도 처리',
   const r = rebalanceRow({ quantity: '26.730429', avg_price: '80.5', current_price: '100' }, 100)
   assert.equal(r.sellQty, 25)
   assert.ok(r.after >= 100)
+})
+
+test('국내 지정가 — 호가 단위로 올림', () => {
+  assert.equal(ceilToTick(73400, 100), 73400) // 이미 맞으면 그대로
+  assert.equal(ceilToTick(73410, 100), 73500)
+  assert.equal(ceilToTick(1999, 1), 1999)
+  assert.equal(ceilToTick(12345, 0), 12345)    // 단위 없음 → 1원
+})
+
+test('국내 정규장 판정 (KST 평일 09:00~15:30)', () => {
+  const kst = (s) => new Date(`${s}+09:00`)
+  assert.equal(krMarketOpen(kst('2026-12-03T08:59:00')), false)
+  assert.equal(krMarketOpen(kst('2026-12-03T09:00:00')), true)
+  assert.equal(krMarketOpen(kst('2026-12-03T15:29:00')), true)
+  assert.equal(krMarketOpen(kst('2026-12-03T15:30:00')), false)
+  assert.equal(krMarketOpen(kst('2026-12-05T10:00:00')), false) // 토요일
 })

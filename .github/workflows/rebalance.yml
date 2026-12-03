@@ -1,0 +1,39 @@
+# 리밸런싱 자동 매도 트리거 — Vercel 무료 Cron 1개는 LOC(/api/cron/loc)가 쓰고 있어서 GitHub Actions 로 호출
+#   평일 14:00 KST(05:00 UTC) 국내 — GitHub 예약 실행은 몇십 분 늦을 수 있어 장 마감(15:30) 전 여유를 둠
+#   미국(LOC)은 LOC 자동매매 사이클과 겹칠 수 있어 예약하지 않음 → 필요하면 Actions 탭에서 손으로 실행
+#   공개 저장소라 실행 기록이 누구에게나 보임 → 응답(종목·수량·가격)은 출력하지 않고 결과 개수만 (자세한 내용은 앱 알림)
+#   필요한 GitHub Secrets: STOCKY_URL (예: https://xxx.vercel.app, 끝에 / 없이) · CRON_SECRET (Vercel 과 같은 값)
+#   실제 전송은 Vercel 환경변수 LOC_ORDER_ENABLED=1 + REBALANCE_AUTO_ENABLED=1 일 때만 (아니면 시험 모드 알림)
+name: rebalance
+
+on:
+  schedule:
+    - cron: '0 5 * * 1-5'
+  workflow_dispatch:
+    inputs:
+      market:
+        description: 'KR 또는 US'
+        required: true
+        default: 'KR'
+        type: choice
+        options: [KR, US]
+
+jobs:
+  call:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: 리밸런싱 API 호출
+        env:
+          STOCKY_URL: ${{ secrets.STOCKY_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          MARKET: ${{ inputs.market || 'KR' }}
+        run: |
+          if [ -z "$STOCKY_URL" ] || [ -z "$CRON_SECRET" ]; then echo "STOCKY_URL / CRON_SECRET Secrets 가 없어요"; exit 1; fi
+          body=$(curl -fsS --max-time 90 -H "Authorization: Bearer $CRON_SECRET" "$STOCKY_URL/api/cron/rebalance?market=$MARKET")
+          echo "$body" | node -e '
+            const r = JSON.parse(require("fs").readFileSync(0, "utf8"))
+            const count = {}
+            for (const x of r.items || []) count[x.result] = (count[x.result] || 0) + 1
+            console.log(JSON.stringify({ market: r.market, send: r.send, results: count }))
+            if (count.error) { console.log("오류가 난 종목이 있어요 — 앱 알림을 확인해 주세요"); process.exit(1) }'
