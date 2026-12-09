@@ -1,7 +1,7 @@
 // =====================================================================
 // 월말 총 자산 기록 (012 asset_snapshots) — 서버 전용
 //   지금은 새로고침(/api/refresh)이 ensureLastMonthSnapshot 으로 호출: 다음 달 첫 새로고침 때 그 시점 값을 지난달 말일로 저장
-//   (Vercel Cron 은 삭제 — api/cron/snapshot.js 로 직접 부르면 아래 Cron 방식 그대로 동작)
+//   (Vercel Cron 과 api/cron/snapshot.js 는 삭제 — [새로고침]·자동 새로고침(/api/cron/refresh)이 ensureLastMonthSnapshot 으로 기록)
 //   1) 현재가·환율 갱신 (refreshPrices 재사용, 실패해도 마지막 시세로 계속 · refresh:false 면 건너뜀)
 //   2) 포트폴리오별 총 자산(portfolio_summary.total_asset) → 'auto' 로 저장
 //

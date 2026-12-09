@@ -20,14 +20,6 @@ export function fetchQuote(symbol, market) {
 }
 
 /**
- * 하루 주가 그래프 (가장 최근 거래일)
- * @returns {Promise<{ sessionDate: string, prevClose: number|null, points: Array<[number, number]>, cached: boolean }>}
- */
-export function fetchChart(symbol, market) {
-  return call(`/api/chart?${new URLSearchParams({ symbol, market })}`, {}, '그래프를 가져오지 못했어요.')
-}
-
-/**
  * 그날 원/달러 환율 (주말·휴일은 직전 영업일)
  * @param {string} date YYYY-MM-DD
  * @returns {Promise<{ requested: string, date: string, rate: number, cached: boolean }>}

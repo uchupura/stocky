@@ -50,7 +50,6 @@ stocky/
 │   │   └── BaseSheet.vue         # 공통 창 (모바일 하단 시트 / 데스크톱 가운데)
 │   ├── composables/
 │   │   ├── useAuth.js            # 로그인 상태 · 로그아웃
-│   │   ├── useCharts.js          # 하루 그래프 불러오기 (4종목씩)
 │   │   ├── useDeposits.js        # 입출금 · 계좌 조회·저장, 누적 원금 계산
 │   │   ├── useDividends.js       # 배당 조회·저장, 누적·연도별 합계
 │   │   ├── useSnapshots.js       # 총 자산 기록 조회·저장·삭제 (012)
@@ -68,16 +67,13 @@ stocky/
 │   ├── cron/loc.js               # GET  /api/cron/loc — cron-job.org(한국 월~금 18:00), LOC 자동 주문 (CRON_SECRET 검사)
 │   ├── cron/rebalance.js         # GET  /api/cron/rebalance?market=KR|US — cron-job.org (평일 09:00~15:30 KST 30분마다 국내) · GitHub Actions(.github/workflows/rebalance.yml, 손으로 실행만), 리밸런싱 자동 매도 (CRON_SECRET 검사)
 │   ├── cron/refresh.js           # GET  /api/cron/refresh — cron-job.org(장 시간 30분마다), 보유 주식 자동 새로고침: 메리츠 보유·예수금 맞춤 + 현재가·환율 (주문 없음, CRON_SECRET 검사)
-│   ├── cron/snapshot.js          # GET  /api/cron/snapshot — 월말 총 자산 기록 (CRON_SECRET 검사) · Cron 일정은 삭제, 직접 호출용으로만 남김
 │   ├── loc/preview.js            # POST /api/loc/preview — 오늘 LOC 주문 계산 · 날짜별 내역 저장 · 사이클 종료 판정 (주문 없음)
 │   ├── loc/submit.js             # POST /api/loc/submit  — 오늘 LOC 주문 전송 (LOC_ORDER_ENABLED=1 일 때만, 아니면 시험 모드)
-│   ├── chart.js                  # GET  /api/chart   — 가장 최근 거래일 하루 주가 그래프
 │   ├── fx.js                     # GET  /api/fx      — 날짜별 원/달러 환율 (주말·휴일은 직전 영업일)
 │   ├── quote.js                  # GET  /api/quote   — 종목 현재가 (+ 해외는 환율)
 │   └── refresh.js                # POST /api/refresh — 보유 종목 현재가·환율 일괄 갱신
 ├── server/
 │   ├── auth.js                   # 허용 목록·토큰 검사, Supabase 세션 발급 (서버 전용)
-│   ├── chart.js                  # 하루 그래프 10분 간격 (국내 일별분봉 120개씩 ~4회→10분, 해외 10분봉 1회 · 캐시 5분/장 마감 60분)
 │   ├── fx.js                     # 날짜별 원/달러 환율 (KIS FX@KRW 종가, fx_daily 저장)
 │   ├── kis.js                    # KIS 토큰·시세 조회 (서버 전용, 조회 API 만 사용)
 │   ├── meritz.js                 # 메리츠증권 Open API — 잔고·시세·일봉·체결·주문 내역 조회, LOC 주문 (서버 전용)
