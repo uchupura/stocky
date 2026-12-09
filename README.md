@@ -67,6 +67,7 @@ stocky/
 │   ├── auth/naver/callback.js    # GET  /api/auth/naver/callback — 네이버 로그인 완료 → 세션 발급
 │   ├── cron/loc.js               # GET  /api/cron/loc — cron-job.org(한국 월~금 18:00), LOC 자동 주문 (CRON_SECRET 검사)
 │   ├── cron/rebalance.js         # GET  /api/cron/rebalance?market=KR|US — cron-job.org (평일 09:00~15:30 KST 30분마다 국내) · GitHub Actions(.github/workflows/rebalance.yml, 손으로 실행만), 리밸런싱 자동 매도 (CRON_SECRET 검사)
+│   ├── cron/refresh.js           # GET  /api/cron/refresh — cron-job.org(장 시간 30분마다), 보유 주식 자동 새로고침: 메리츠 보유·예수금 맞춤 + 현재가·환율 (주문 없음, CRON_SECRET 검사)
 │   ├── cron/snapshot.js          # GET  /api/cron/snapshot — 월말 총 자산 기록 (CRON_SECRET 검사) · Cron 일정은 삭제, 직접 호출용으로만 남김
 │   ├── loc/preview.js            # POST /api/loc/preview — 오늘 LOC 주문 계산 · 날짜별 내역 저장 · 사이클 종료 판정 (주문 없음)
 │   ├── loc/submit.js             # POST /api/loc/submit  — 오늘 LOC 주문 전송 (LOC_ORDER_ENABLED=1 일 때만, 아니면 시험 모드)
@@ -248,4 +249,6 @@ npm run dev
 
 이후 `main` 브랜치에 push 할 때마다 자동으로 다시 배포됩니다.
 환경변수를 바꾼 경우에는 Vercel 에서 **Redeploy** 해야 반영됩니다.
+보유 주식 **자동 새로고침**은 cron-job.org 가 `/api/cron/refresh` 를 장 시간에 30분마다 부릅니다 — 작업 2개 (시간대 Asia/Seoul): 국내 `*/30 9-15 * * 1-5`, 미국 `*/30 0-6,22-23 * * 1-6` (서머타임·겨울 모두 포함). [새로고침] 버튼과 같은 일(메리츠 보유·예수금 맞춤 → 현재가·환율 → 지난달 말 총 자산 기록 → LOC 매수 결과)을 하고 주문은 보내지 않으며, 메리츠 계좌가 바뀌었거나 실패했을 때만 알림을 남깁니다 (같은 실패는 하루 1개).
+
 LOC 자동 주문은 **cron-job.org** 가 배포된 사이트의 `/api/cron/loc` 를 한국 시간 월~금 18:00 정각에 부릅니다 (시간대 Asia/Seoul, `0 18 * * 1-5`, 헤더 `Authorization: Bearer <CRON_SECRET>`). 실행 기록은 cron-job.org 작업 기록과 Vercel Logs(`[cron/loc]`)에서 볼 수 있습니다. 미국 휴장일 달력은 없어서 휴장일에도 주문을 시도합니다(거부·소멸되면 알림).

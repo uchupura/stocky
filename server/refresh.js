@@ -40,7 +40,8 @@ export async function refreshPrices() {
       continue
     }
     try {
-      const q = await getQuote(s)
+      // 순간 실패(초당 호출 한도 등)는 1초 뒤 한 번 더 — 자동 새로고침(30분마다)에서 같은 종목이 가끔 빠지는 것 방지
+      const q = await getQuote(s).catch(async () => { await new Promise((r) => setTimeout(r, 1000)); return getQuote(s) })
       if (q.fxRate) fxRate = q.fxRate
       const patch = { current_price: q.price, price_updated_at: now }
       if (q.prevClose > 0) patch.prev_close = q.prevClose // 오늘 수익률 계산용 (009)
