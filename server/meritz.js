@@ -12,6 +12,9 @@ const MAC = 'A1B2C3D4E5F6'
 export const MARKET_OF = { '0066': 'AX', '0321': 'NY', '0537': 'OQ' }
 
 let tokenCache = null // { token, exp }
+const TOKEN_MAX_AGE = 30 * 60 * 1000
+/** 토큰 만료·무효 응답인지 (예: 401 "기간이 만료된 token 입니다.") */
+export const isTokenError = (status, body = {}) => status === 401 || /token|토큰/i.test(`${body.rsp_msg || ''} ${body.error_description || ''} ${body.error || ''}`)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 export class MeritzError extends Error {
@@ -30,11 +33,13 @@ async function token() {
   })
   const d = await r.json().catch(() => ({}))
   if (!d.access_token) throw new MeritzError(`메리츠 토큰을 받지 못했어요 (HTTP ${r.status}).`)
-  tokenCache = { token: d.access_token, exp: Date.now() + (Number(d.expires_in || 3600) - 120) * 1000 }
+  // 메리츠는 아직 살아 있는 토큰을 다시 주면서 expires_in 은 늘 12시간으로 알려줌 → 실제로는 더 일찍 만료될 수 있음
+  //   그래서 길어도 30분만 기억하고, 그 사이 만료되면 request() 가 새로 받아 한 번 더 시도
+  tokenCache = { token: d.access_token, exp: Date.now() + Math.min((Number(d.expires_in || 3600) - 120) * 1000, TOKEN_MAX_AGE) }
   return tokenCache.token
 }
 
-async function request(method, path, params = {}) {
+async function request(method, path, params = {}, retried = false) {
   const headers = { authorization: `Bearer ${await token()}`, mac_address: MAC }
   let url = `${BASE}${path}`
   const init = { method, headers }
@@ -45,6 +50,12 @@ async function request(method, path, params = {}) {
   let d
   try { d = JSON.parse(text) } catch { d = { raw: text.slice(0, 300) } }
   await sleep(150) // API 별 초당 10건 한도 안쪽
+  // 토큰이 만료·무효면 기억한 토큰을 버리고 새로 받아 한 번만 다시 (주문 POST 도 토큰 단계에서 거부된 것이라 중복 접수 없음)
+  if (!retried && isTokenError(r.status, d)) {
+    console.warn('[meritz] 토큰 만료 응답 → 새 토큰으로 다시', r.status, d.rsp_msg || d.error || '')
+    tokenCache = null
+    return request(method, path, params, true)
+  }
   return { status: r.status, body: d, data: d.data }
 }
 const first = (data) => (Array.isArray(data) ? data[0] : data) || {}
