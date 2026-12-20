@@ -4,7 +4,7 @@ import { fmt, signed, tone, rateText, ratePct, unitPrice, qtyText } from '../uti
 
 const props = defineProps({
   holding: { type: Object, required: true },
-  editing: { type: Boolean, default: false }, // 편집 모드: 손잡이 대신 삭제 버튼, 줄을 누르면 수정
+  editing: { type: Boolean, default: false }, // 편집 모드: 삭제 버튼 + 순서 손잡이 표시, 줄을 누르면 수정
   view: { type: String, default: 'value' },   // 'value' 평가 / 'quote' 시세
 })
 
@@ -28,7 +28,7 @@ const emit = defineEmits(['delete', 'edit'])
 const pct = (r) => `${r > 0 ? '+' : ''}${Number(r).toFixed(1)}%`
 
 function onRowClick(e) {
-  if (!props.editing || e.target.closest('.del-btn')) return
+  if (!props.editing || e.target.closest('.row-actions')) return // 삭제·손잡이는 수정 창을 열지 않음
   emit('edit', props.holding)
 }
 function onRowKey(e) {
@@ -98,11 +98,14 @@ function onRowKey(e) {
     </div>
     </template>
 
-    <button v-if="editing" class="del-btn" :aria-label="`${holding.name} 삭제`" @click="emit('delete', holding)">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" /></svg>
-    </button>
-    <button v-else class="handle" :aria-label="`${holding.name} 순서 변경 (위/아래 화살표 키)`">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
-    </button>
+    <!-- 편집 모드에서만: 삭제 · 순서 변경 손잡이 (평소에는 둘 다 숨김) -->
+    <div v-if="editing" class="row-actions">
+      <button type="button" class="del-btn" :aria-label="`${holding.name} 삭제`" @click="emit('delete', holding)">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" /></svg>
+      </button>
+      <button type="button" class="handle" :aria-label="`${holding.name} 순서 변경 (위/아래 화살표 키)`">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
+      </button>
+    </div>
   </li>
 </template>

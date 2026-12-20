@@ -324,7 +324,7 @@ a { color: inherit; text-decoration: none; }
 
   .thead, .item {
     display: grid;
-    grid-template-columns: 40px minmax(150px, 1fr) 90px 120px 120px 140px 150px 32px;
+    grid-template-columns: 40px minmax(150px, 1fr) 90px 120px 120px 140px 150px var(--act-w, 32px);
     gap: 12px;
     align-items: center;
   }
@@ -399,7 +399,10 @@ a { color: inherit; text-decoration: none; }
 @media (max-width: 479px) { .list-head .hint { display: none; } }
 .list-head { align-items: center; }
 
-/* 편집 모드 삭제 버튼 (손잡이 자리) */
+/* 편집 모드에서만: 삭제 버튼 + 순서 손잡이 (평소엔 숨김 → 오른쪽 여백만) */
+.row-actions { flex: 0 0 auto; display: flex; align-items: center; gap: 2px; }
+.list-card.editing { --act-w: 66px; } /* PC 표: 버튼 두 개 칸 */
+.list-card:not(.editing) .item { padding-right: 12px; }
 .del-btn {
   flex: 0 0 auto;
   width: 32px; height: 40px;
@@ -632,7 +635,7 @@ body.sheet-open { overflow: hidden; }
 @media (min-width: 1024px) {
   /* 시세 보기 표: 로고 | 종목 | 내 평단가 | 현재가 | 오늘 수익률 | 손잡이 */
   .thead.quote, .item.quote {
-    grid-template-columns: 40px minmax(150px, 1fr) 140px 150px 170px 32px;
+    grid-template-columns: 40px minmax(150px, 1fr) 140px 150px 170px var(--act-w, 32px);
   }
 }
 /* 시세 보기: 평단가는 한 줄로 (넘치면 … 처리) */
