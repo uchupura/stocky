@@ -225,7 +225,8 @@ export function mergeRows(rows) {
  * 계좌 전체 (조회만) — 하나라도 실패하면 MeritzError (중간 결과로 맞추지 않게)
  *   kr  : 국내 잔고 [{ symbol, name, qty, avg }]  (국내 잔고 API 는 해외 종목도 같이 줌 → 코드에 '.' 있는 줄은 뺌)
  *   us  : 해외 잔고 [{ symbol, name, qty, avg, vendor }]
- *   krw : 원화 예수금 (tfam)
+ *   krw : 원화 예수금 — 출금 가능 금액 (drng_able_amt, 메리츠 앱과 같은 값)
+ *         tfam(오늘 기준)은 결제 대기 매도 대금이 빠져 있어 쓰지 않음 (예: 국내 매도 뒤 D+2 까지 1천만 원 넘게 적게 나옴)
  *   usd : 달러 예수금 — 결제 전 매수 금액까지 뺀 값 (estm_frcr_amt)
  */
 export async function account() {
@@ -236,11 +237,11 @@ export async function account() {
     .filter((h) => Number(h.rmnd_dqty) > 0)
     .map((h) => ({ symbol: h.ovrs_stck_symb_iscd, name: h.isnm, qty: Number(h.rmnd_dqty), avg: Number(h.avrg_unpr), vendor: h.ovrs_exch_vndr_idno })))
   const dep = first((await request('GET', '/accounts/v1/me/deposit')).data)
-  if (dep.tfam == null) throw new MeritzError('원화 예수금을 불러오지 못했어요.')
+  if (dep.drng_able_amt == null) throw new MeritzError('원화 예수금을 불러오지 못했어요.')
   const cur = await request('GET', '/accounts/v1/me/overseas/currencies')
   if (!Array.isArray(cur.data)) throw new MeritzError(`달러 예수금을 불러오지 못했어요: ${cur.body.rsp_msg || cur.status}`)
   const usdRow = cur.data.find((c) => c.crcd === 'USD')
-  return { kr, us, krw: Number(dep.tfam), usd: usdRow ? Number(usdRow.estm_frcr_amt) : 0 }
+  return { kr, us, krw: Number(dep.drng_able_amt), usd: usdRow ? Number(usdRow.estm_frcr_amt) : 0 }
 }
 
 // ===== 국내 주식 (리밸런싱 매도) — 종목 코드는 6자리 ('005930'), 증권사에는 'A' 를 붙여 보냄 =====
